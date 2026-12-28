@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 
-import AVFAudio
 import Foundation
 import Testing
+
+#if canImport(AVFAudio)
+import AVFAudio
+#endif
 
 @testable import WMA
 
@@ -257,6 +260,15 @@ func settingDuration(_ seconds: Double?, in data: Data) throws -> Data {
 @Suite struct PCMAudioTests {
     let audio = PCMAudio(sampleRate: 44100, channelCount: 2, samples: [.min, .max, 0, 16384])
 
+    @Test func wavDataLayout() {
+        let expected: [UInt8] = Array("RIFF".utf8) + [44, 0, 0, 0] + Array("WAVEfmt ".utf8)
+            + [16, 0, 0, 0, 1, 0, 2, 0, 0x44, 0xAC, 0, 0, 0x10, 0xB1, 2, 0, 4, 0, 16, 0]
+            + Array("data".utf8) + [8, 0, 0, 0]
+            + [0x00, 0x80, 0xFF, 0x7F, 0, 0, 0, 0x40]
+        #expect(Array(audio.wavData()) == expected)
+    }
+
+    #if canImport(AVFAudio)
     @Test func wavDataOpensInAppleReader() throws {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("\(UUID().uuidString).wav")
@@ -281,6 +293,7 @@ func settingDuration(_ seconds: Double?, in data: Data) throws -> Data {
         #expect([channels[1][0], channels[1][1]] == [32767.0 / 32768, 0.5])
         #expect(PCMAudio(sampleRate: 44100, channelCount: 2, samples: []).makeBuffer() == nil)
     }
+    #endif
 }
 
 @Suite struct HeaderExtensionTests {

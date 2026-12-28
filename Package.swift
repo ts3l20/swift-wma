@@ -5,7 +5,9 @@ import PackageDescription
 let package = Package(
   name: "swift-wma",
   platforms: [
-    .macOS(.v13)
+    .macOS(.v13),
+    .iOS(.v16),
+    .watchOS(.v9),
   ],
   products: [
     .library(name: "WMA", targets: ["WMA"]),

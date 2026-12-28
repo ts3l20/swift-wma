@@ -64,7 +64,9 @@ If a file plays in another program but fails here, please open an issue. Name th
 
 ## Requirements
 
-Swift 6 and macOS 13 or later. Other platforms are not tested.
+Swift 6. The tests run on macOS 13 or later and on Linux. The package also builds for iOS 16 and watchOS 9 or later, but the tests do not run there. Windows and WebAssembly are not tested.
+
+`makeBuffer()` is available only on Apple platforms.
 
 ## Tests
 

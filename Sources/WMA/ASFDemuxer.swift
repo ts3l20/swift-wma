@@ -33,11 +33,15 @@ private func u16(_ b: [UInt8], _ o: Int) -> Int {
 }
 
 private func u32(_ b: [UInt8], _ o: Int) -> Int {
-    u16(b, o) | (u16(b, o + 2) << 16)
+    Int(clamping: littleEndian(b[o..<(o + 4)]))
 }
 
 private func u64(_ b: [UInt8], _ o: Int) -> Int {
-    Int(clamping: UInt64(u32(b, o)) | (UInt64(u32(b, o + 4)) << 32))
+    Int(clamping: littleEndian(b[o..<(o + 8)]))
+}
+
+private func littleEndian(_ bytes: ArraySlice<UInt8>) -> UInt64 {
+    bytes.reversed().reduce(0) { $0 << 8 | UInt64($1) }
 }
 
 private let streamEndMarkerSize = 12
@@ -60,7 +64,10 @@ private struct StreamDefinitions {
         guard end - start >= 78 else { throw .corruptData }
         let formatLength = u32(bytes, start + 64)
         let errorCorrectionLength = u32(bytes, start + 68)
-        guard formatLength + errorCorrectionLength <= end - start - 78 else { throw .corruptData }
+        let availableLength = end - start - 78
+        guard formatLength <= availableLength,
+              errorCorrectionLength <= availableLength - formatLength
+        else { throw .corruptData }
         let flags = u16(bytes, start + 72)
         numbers.insert(flags & 0x7f)
         if matchGUID(bytes, at: start + 24, guidAudioMedia) {
@@ -134,7 +141,8 @@ extension ASFStreamInfo {
                 packetSize = u32(bytes, pos + 92)
                 filePacketCount = u64(bytes, pos + 56)
                 isBroadcast = bytes[pos + 88] & 1 != 0
-                let duration = Double(u64(bytes, pos + 64)) / 1e7 - Double(u64(bytes, pos + 80)) / 1e3
+                let duration = Double(littleEndian(bytes[(pos + 64)..<(pos + 72)])) / 1e7
+                    - Double(littleEndian(bytes[(pos + 80)..<(pos + 88)])) / 1e3
                 if !isBroadcast, duration > 0 { declaredDuration = duration }
             } else if matchGUID(bytes, at: pos, guidStreamProps) {
                 try streams.addStream(at: pos, end: pos + objectSize)
@@ -184,6 +192,7 @@ extension ASFStreamInfo {
         streamNumbers = streams.numbers
         self.declaredDuration = declaredDuration
         guard let dataStart, blockAlign > 0, packetSize > 0 else { throw .corruptData }
+        guard avgBytesPerSec <= Int.max / 8 else { throw .corruptData }
         dataOffset = dataStart
         let (wholePackets, extraBytes) = (dataEnd - dataStart).quotientAndRemainder(dividingBy: packetSize)
         let endsAtPacket = extraBytes == 0
@@ -215,7 +224,7 @@ private struct BoundedReader {
     mutating func field(_ sizeCode: UInt8) throws(WMAError) -> Int {
         let size = [0, 1, 2, 4][Int(sizeCode & 3)]
         try skip(size)
-        return bytes[(position - size)..<position].reversed().reduce(0) { $0 << 8 | Int($1) }
+        return Int(clamping: littleEndian(bytes[(position - size)..<position]))
     }
 
     mutating func slice(_ count: Int) throws(WMAError) -> ArraySlice<UInt8> {

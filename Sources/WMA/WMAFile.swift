@@ -7,7 +7,7 @@ public struct WMAFile: Sendable {
     /// 1 GiB: about 101 minutes of 44.1 kHz stereo.
     public static let defaultMaxPCMBytes = 1 << 30
 
-    private static let maxWAVPCMBytes = Int(UInt32.max) - 36
+    private static let maxWAVPCMBytes = Int(clamping: UInt32.max) - 36
 
     public let format: WMAFormat
     private let bytes: [UInt8]
@@ -55,8 +55,9 @@ public struct WMAFile: Sendable {
         guard !samples.isEmpty else { throw .corruptData }
         if let duration = info.declaredDuration {
             let samplesPerFrame = decoder.frameLen * info.channels
-            let declaredFrames = Int((duration * Double(info.sampleRate) / Double(decoder.frameLen)).rounded())
-            if declaredFrames > 0, (1...2).contains(samples.count / samplesPerFrame - declaredFrames) {
+            let declaredFrames = (duration * Double(info.sampleRate) / Double(decoder.frameLen)).rounded()
+            let extraFrames = Double(samples.count / samplesPerFrame) - declaredFrames
+            if declaredFrames > 0, (1...2).contains(extraFrames) {
                 samples.removeFirst(samplesPerFrame)
             }
         }
