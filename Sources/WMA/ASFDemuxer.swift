@@ -69,7 +69,9 @@ private struct StreamDefinitions {
               errorCorrectionLength <= availableLength - formatLength
         else { throw .corruptData }
         let flags = u16(bytes, start + 72)
-        numbers.insert(flags & 0x7f)
+        let number = flags & 0x7f
+        guard number > 0 else { throw .corruptData }
+        numbers.insert(number)
         if matchGUID(bytes, at: start + 24, guidAudioMedia) {
             guard formatLength >= 16 else { throw .corruptData }
             audioStreams.append((flags, start + 78, start + 78 + formatLength))
@@ -221,10 +223,15 @@ private struct BoundedReader {
     }
 
     /// `sizeCode` is the ASF length type: 0, 1, 2, or 3 for 0, 1, 2, or 4 bytes.
-    mutating func field(_ sizeCode: UInt8) throws(WMAError) -> Int {
+    mutating func rawField(_ sizeCode: UInt8) throws(WMAError) -> UInt32 {
         let size = [0, 1, 2, 4][Int(sizeCode & 3)]
         try skip(size)
-        return Int(clamping: littleEndian(bytes[(position - size)..<position]))
+        return UInt32(littleEndian(bytes[(position - size)..<position]))
+    }
+
+    /// A length or an offset. On 32-bit platforms, a value above `Int.max` becomes `Int.max`.
+    mutating func field(_ sizeCode: UInt8) throws(WMAError) -> Int {
+        Int(clamping: try rawField(sizeCode))
     }
 
     mutating func slice(_ count: Int) throws(WMAError) -> ArraySlice<UInt8> {
@@ -236,17 +243,17 @@ private struct BoundedReader {
 /// Joins payloads into media objects and splits those into superframes.
 private struct SuperframeAssembler {
     let blockAlign: Int
-    var number: Int?
+    var objectNumber: UInt32?
     var declaredSize: Int?
     var object = [UInt8]()
 
     mutating func append(
-        _ payload: ArraySlice<UInt8>, number: Int, offset: Int, declaredSize: Int?,
+        _ payload: ArraySlice<UInt8>, objectNumber: UInt32, offset: Int, declaredSize: Int?,
         _ body: ([UInt8]) throws(WMAError) -> Void
     ) throws(WMAError) {
-        if offset == 0 || number != self.number {
+        if offset == 0 || objectNumber != self.objectNumber {
             try finish(body)
-            self.number = number
+            self.objectNumber = objectNumber
             self.declaredSize = declaredSize
         }
         guard offset == object.count, declaredSize == self.declaredSize else {
@@ -265,7 +272,7 @@ private struct SuperframeAssembler {
             try body(Array(object[start..<(start + blockAlign)]))
         }
         object.removeAll(keepingCapacity: true)
-        number = nil
+        objectNumber = nil
     }
 }
 
@@ -303,7 +310,7 @@ func forEachSuperframe(
         for _ in 0..<payloadCount {
             let streamNumber = Int(try packet.byte() & 0x7f)
             guard info.streamNumbers.contains(streamNumber) else { throw .corruptData }
-            let number = try packet.field(fieldSizes >> 4)
+            let objectNumber = try packet.rawField(fieldSizes >> 4)
             let offset = try packet.field(fieldSizes >> 2)
             let replicatedLength = try packet.field(fieldSizes)
             let isCompressed = replicatedLength == 1
@@ -323,11 +330,12 @@ func forEachSuperframe(
                 while objects.position < objects.end {
                     let object = try objects.slice(Int(objects.byte()))
                     try assembler.append(
-                        object, number: number, offset: 0, declaredSize: object.count, body)
+                        object, objectNumber: objectNumber, offset: 0,
+                        declaredSize: object.count, body)
                 }
             } else {
                 try assembler.append(
-                    payload, number: number, offset: offset,
+                    payload, objectNumber: objectNumber, offset: offset,
                     declaredSize: replicated.isEmpty ? nil : u32(bytes, replicated.startIndex),
                     body)
             }

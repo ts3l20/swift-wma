@@ -6,10 +6,14 @@ macOS cannot play WMA files without extra software. This package turns a WMA fil
 
 ## Use the library
 
-Add the package to your `Package.swift`, and add the product `WMA` to your target:
+Add these two lines to your `Package.swift`:
 
 ```swift
+// in the package dependencies
 .package(url: "https://github.com/ts3l20/swift-wma", from: "0.1.0")
+
+// in the dependencies of your target
+.product(name: "WMA", package: "swift-wma")
 ```
 
 ```swift

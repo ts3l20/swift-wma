@@ -184,6 +184,46 @@ func settingDuration(_ seconds: Double?, in data: Data) throws -> Data {
         }
     }
 
+    @Test func streamNumberBounds() throws {
+        let original = try fixture("stereo.wma")
+        let offsets = [252, 457, 1217, 1977, 2737, 3657, 4417, 5177, 5937, 6858, 7618, 8378]
+        try #require(offsets.allSatisfy { original[$0] == 1 })
+        func renumbered(_ number: UInt8) -> Data {
+            var data = original
+            for offset in offsets { data[offset] = number }
+            return data
+        }
+        #expect(throws: WMAError.corruptData) { try WMAFile(data: renumbered(0)) }
+        #expect(try decode(renumbered(127)).samples == decode(original).samples)
+    }
+
+    @Test(arguments: [(0x8000_0000, true), (0x8000_0001, false), (0x0000_0001, false)] as [(UInt32, Bool)])
+    func fragmentsJoinOnlyWithTheSameObjectNumber(secondNumber: UInt32, joins: Bool) throws {
+        func packet(objectNumber: UInt32, offset: UInt8, payload: UInt8) -> [UInt8] {
+            [0x00, 0x35, 0, 0, 0, 0, 0, 0, 0x01]
+                + withUnsafeBytes(of: objectNumber.littleEndian, Array.init)
+                + [offset, 8, 2, 0, 0, 0, 0, 0, 0, 0, payload]
+        }
+        let bytes = packet(objectNumber: 0x8000_0000, offset: 0, payload: 1)
+            + packet(objectNumber: secondNumber, offset: 1, payload: 2)
+        let info = ASFStreamInfo(
+            channels: 1, sampleRate: 44100, avgBytesPerSec: 8000, blockAlign: 2, encodeOpt: 1,
+            packetSize: 24, audioStreamNumber: 1, streamNumbers: [1], dataOffset: 0,
+            packetCount: 2, hasConsistentPacketCount: true, declaredDuration: nil)
+
+        var superframes = [[UInt8]]()
+        func read() throws {
+            try forEachSuperframe(in: bytes, info: info) { superframes.append($0) }
+        }
+        if joins {
+            try read()
+            #expect(superframes == [[1, 2]])
+        } else {
+            #expect(throws: WMAError.corruptData) { try read() }
+            #expect(superframes.isEmpty)
+        }
+    }
+
     @Test func damagedMiddlePacket() throws {
         var data = try fixture("stereo.wma")
         let info = try ASFStreamInfo(header: Array(data))
