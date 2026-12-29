@@ -6,10 +6,14 @@ macOS cannot play WMA files without extra software. This package turns a WMA fil
 
 ## Use the library
 
-Add the package to your `Package.swift`, and add the product `WMA` to your target:
+Add these two lines to your `Package.swift`:
 
 ```swift
+// in the package dependencies
 .package(url: "https://github.com/ts3l20/swift-wma", from: "0.1.0")
+
+// in the dependencies of your target
+.product(name: "WMA", package: "swift-wma")
 ```
 
 ```swift
@@ -64,13 +68,17 @@ If a file plays in another program but fails here, please open an issue. Name th
 
 ## Requirements
 
-Swift 6 and macOS 13 or later. Other platforms are not tested.
+Swift 6. The tests run on macOS 13 or later and on Linux. The package also builds for iOS 16 and watchOS 9 or later, but the tests do not run there. Windows and WebAssembly are not tested.
+
+`makeBuffer()` is available only on Apple platforms.
 
 ## Tests
 
 ```bash
 swift test
 ```
+
+On a 64-bit computer, `Tests/test-32-bit-limits.sh` runs the same tests with the number limits of a 32-bit platform.
 
 The tests use generated sounds and do not need FFmpeg. `Tests/WMATests/Fixtures/make-fixtures.sh` rebuilds the sounds with FFmpeg. The test sounds do not cover variable block sizes or the bit reservoir (frames that continue across packets), because FFmpeg's encoder does not produce them. Both were checked by hand against FFmpeg 9.1 with music from a game, which cannot be included here.
 
