@@ -200,9 +200,10 @@ func settingDuration(_ seconds: Double?, in data: Data) throws -> Data {
     @Test(arguments: [(0x8000_0000, true), (0x8000_0001, false), (0x0000_0001, false)] as [(UInt32, Bool)])
     func fragmentsJoinOnlyWithTheSameObjectNumber(secondNumber: UInt32, joins: Bool) throws {
         func packet(objectNumber: UInt32, offset: UInt8, payload: UInt8) -> [UInt8] {
-            [0x00, 0x35, 0, 0, 0, 0, 0, 0, 0x01]
-                + withUnsafeBytes(of: objectNumber.littleEndian, Array.init)
-                + [offset, 8, 2, 0, 0, 0, 0, 0, 0, 0, payload]
+            var bytes: [UInt8] = [0x00, 0x35, 0, 0, 0, 0, 0, 0, 0x01]
+            withUnsafeBytes(of: objectNumber.littleEndian) { bytes += $0 }
+            bytes += [offset, 8, 2, 0, 0, 0, 0, 0, 0, 0, payload]
+            return bytes
         }
         let bytes = packet(objectNumber: 0x8000_0000, offset: 0, payload: 1)
             + packet(objectNumber: secondNumber, offset: 1, payload: 2)
@@ -301,10 +302,14 @@ func settingDuration(_ seconds: Double?, in data: Data) throws -> Data {
     let audio = PCMAudio(sampleRate: 44100, channelCount: 2, samples: [.min, .max, 0, 16384])
 
     @Test func wavDataLayout() {
-        let expected: [UInt8] = Array("RIFF".utf8) + [44, 0, 0, 0] + Array("WAVEfmt ".utf8)
-            + [16, 0, 0, 0, 1, 0, 2, 0, 0x44, 0xAC, 0, 0, 0x10, 0xB1, 2, 0, 4, 0, 16, 0]
-            + Array("data".utf8) + [8, 0, 0, 0]
-            + [0x00, 0x80, 0xFF, 0x7F, 0, 0, 0, 0x40]
+        var expected = [UInt8]()
+        expected += Array("RIFF".utf8)
+        expected += [44, 0, 0, 0]
+        expected += Array("WAVEfmt ".utf8)
+        expected += [16, 0, 0, 0, 1, 0, 2, 0, 0x44, 0xAC, 0, 0, 0x10, 0xB1, 2, 0, 4, 0, 16, 0]
+        expected += Array("data".utf8)
+        expected += [8, 0, 0, 0]
+        expected += [0x00, 0x80, 0xFF, 0x7F, 0, 0, 0, 0x40]
         #expect(Array(audio.wavData()) == expected)
     }
 
