@@ -207,7 +207,7 @@ extension ASFStreamInfo {
 }
 
 /// Reads fields and stops at `end`.
-private struct BoundedReader {
+struct BoundedReader {
     let bytes: [UInt8]
     var position: Int
     var end: Int
